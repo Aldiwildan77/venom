@@ -1,0 +1,4 @@
+id,label,expect,rules
+1,akamai,Accepted,"[{""type"":""default"",""rule_name"":""accept-akamai""}]"
+2,"akamai, global",Accepted,"[{""type"":""default"",""rule_name"":""accept-akamai""},{""type"":""default"",""rule_name"":""accept-rakuten-global""}]"
+3,akamai twice,Rejected,"[{""type"":""default"",""rule_name"":""accept-akamai""},{""type"":""default"",""rule_name"":""accept-akamai""}]"

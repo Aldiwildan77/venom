@@ -1,0 +1,4 @@
+[
+  {"id": "1", "label": "akamai", "expect": "Accepted"},
+  {"id": "2", "label": "akamai twice", "expect": "Rejected"}
+]

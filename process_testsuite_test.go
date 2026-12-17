@@ -26,10 +26,20 @@ func (e recordExecutor) Run(_ context.Context, step TestStep) (interface{}, erro
 // runSuite runs a testsuite with the record executor, and returns it with the names of the steps that ran, in order.
 func runSuite(t *testing.T, content string, stopOnFailure bool) (TestSuite, []string) {
 	t.Helper()
+	return runSuiteWithFiles(t, content, stopOnFailure, nil)
+}
+
+// runSuiteWithFiles does the same, with extra files (name -> content) next to the testsuite file.
+func runSuiteWithFiles(t *testing.T, content string, stopOnFailure bool, files map[string]string) (TestSuite, []string) {
+	t.Helper()
 	InitTestLogger(t)
 
-	file := filepath.Join(t.TempDir(), "suite.yml")
+	dir := t.TempDir()
+	file := filepath.Join(dir, "suite.yml")
 	require.NoError(t, os.WriteFile(file, []byte(content), 0o600))
+	for name, data := range files {
+		require.NoError(t, os.WriteFile(filepath.Join(dir, name), []byte(data), 0o600))
+	}
 
 	var ran []string
 	v := New()

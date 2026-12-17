@@ -1,0 +1,40 @@
+name: Range over the lines of a file
+vars:
+  matrix_file: ranged_file/matrix.csv
+testcases:
+- name: range over a CSV file, each line is a map keyed by the header line
+  steps:
+  - type: exec
+    range: ranged_file/matrix.csv
+    script: echo "{{.value.id}}|{{.value.label}}|{{.value.expect}}"
+    assertions:
+    - result.code ShouldEqual 0
+    - result.systemout ShouldEqual "{{.value.id}}|{{.value.label}}|{{.value.expect}}"
+
+- name: range over a CSV file, the path is in a variable
+  steps:
+  - type: exec
+    range: '{{.matrix_file}}'
+    script: echo "{{.index}} {{.value.id}}"
+    assertions:
+    - result.code ShouldEqual 0
+    - result.systemout ShouldEqual "{{.index}} {{.value.id}}"
+
+- name: a CSV cell can hold a JSON text
+  steps:
+  - type: exec
+    range: ranged_file/matrix.csv
+    script: |
+      echo '{"rules": {{.value.rules}} }'
+    assertions:
+    - result.code ShouldEqual 0
+    - result.systemout ShouldContainSubstring '"rule_name":"accept-akamai"'
+
+- name: range over a JSON file
+  steps:
+  - type: exec
+    range: ranged_file/matrix.json
+    script: echo "{{.value.id}}|{{.value.label}}|{{.value.expect}}"
+    assertions:
+    - result.code ShouldEqual 0
+    - result.systemout ShouldEqual "{{.value.id}}|{{.value.label}}|{{.value.expect}}"

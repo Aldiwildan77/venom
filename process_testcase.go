@@ -549,6 +549,16 @@ func parseRanged(ctx context.Context, rawStep []byte, stepVars H) (Range, error)
 			switch ranged.RawContent.(type) {
 			case string:
 				rawString = ranged.RawContent.(string)
+				if isRangeFile(rawString) {
+					Debug(ctx, "loading \"range\" data from file %q", rawString)
+					workdir, _ := stepVars["venom.testsuite.workdir"].(string)
+					data, err := loadRangeFile(rawString, workdir)
+					if err != nil {
+						return ranged, fmt.Errorf("unable to load range file %q: %v", rawString, err)
+					}
+					ranged.RawContent = data
+					break
+				}
 				err := json.Unmarshal([]byte("{\"range\":"+rawString+"}"), &ranged)
 				if err != nil {
 					Warn(ctx, "failed to parse range expression when parsing raw string into data: %v", err)

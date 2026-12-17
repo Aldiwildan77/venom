@@ -1005,6 +1005,10 @@ The following data types are supported, each exposing contextual variables `.ind
   - `.index`/`.key`/`.value`: current iteration index
 - A templated string which results in one of the above typing (`string`)
   - It can be either inherited from vars file, or interpolated from a previous step result
+- The path of a `.csv` or a `.json` file (`string`, can be templated)
+  - A relative path is relative to the testsuite directory
+  - CSV: one iteration per data line. `.value` is a map keyed by the header line, so `{{.value.<column>}}` is a cell. All the cells are strings.
+  - JSON: the array or the object of the file, used like the ones above
 
 For instance, the following example will iterate over an array of two items containing maps:
 ```yaml
@@ -1022,7 +1026,22 @@ For instance, the following example will iterate over an array of two items cont
     - result.systemout ShouldEqual "{{.value.expected}}"
 ```
 
-More examples are available in [`tests/ranged.yml`](/tests/ranged.yml).
+The following example runs the step once per line of a CSV file:
+```yaml
+# matrix.csv
+# id,label,expect
+# 1,akamai,Accepted
+# 2,"akamai, global",Accepted
+- name: range with a CSV file
+  steps:
+  - type: exec
+    range: matrix.csv
+    script: echo "{{.value.id}} {{.value.label}}"
+    assertions:
+    - result.code ShouldEqual 0
+```
+
+More examples are available in [`tests/ranged.yml`](/tests/ranged.yml) and [`tests/ranged_file.yml`](/tests/ranged_file.yml).
 
 # FAQ
 
