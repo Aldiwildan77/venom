@@ -306,6 +306,43 @@ testcases:
 	require.Equal(t, 26, infos[1].AssertionLines[1][1])
 }
 
+func Test_extractHookLineNumbers(t *testing.T) {
+	yaml := []byte(`name: hooks
+setup:
+- type: exec
+  script: echo setup
+  assertions:
+  - result.code ShouldEqual 0
+teardown:
+- type: exec
+  script: echo teardown
+- type: exec
+  script: echo again
+testcases:
+- name: first
+  steps:
+  - type: exec
+    script: echo hi
+`)
+
+	setup := extractHookLineNumbers(yaml, hookSetup)
+	require.Equal(t, 2, setup.TestCaseLine)
+	require.Equal(t, []int{3}, setup.StepLines)
+	require.Equal(t, [][]int{{6}}, setup.AssertionLines)
+
+	teardown := extractHookLineNumbers(yaml, hookTeardown)
+	require.Equal(t, 7, teardown.TestCaseLine)
+	require.Equal(t, []int{8, 10}, teardown.StepLines)
+
+	// the testcases keep their own line numbers when hooks are declared
+	infos := extractLineNumbers(yaml)
+	require.Len(t, infos, 1)
+	require.Equal(t, 13, infos[0].TestCaseLine)
+
+	// no hook declared
+	require.Equal(t, testCaseLineInfo{}, extractHookLineNumbers([]byte("name: none\ntestcases: []\n"), hookSetup))
+}
+
 func Test_findSourceLine(t *testing.T) {
 	tc := TestCase{
 		SourceLine:      6,

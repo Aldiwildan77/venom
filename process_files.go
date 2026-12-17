@@ -27,28 +27,12 @@ type testCaseLineInfo struct {
 // extractLineNumbers parses raw YAML bytes using gopkg.in/yaml.v3 to extract
 // source line numbers for testcases, steps, and assertions.
 func extractLineNumbers(content []byte) []testCaseLineInfo {
-	var doc yamlv3.Node
-	if err := yamlv3.Unmarshal(content, &doc); err != nil {
+	root := rootMappingNode(content)
+	if root == nil {
 		return nil
 	}
 
-	// doc is a DocumentNode containing the root MappingNode
-	if doc.Kind != yamlv3.DocumentNode || len(doc.Content) == 0 {
-		return nil
-	}
-	root := doc.Content[0]
-	if root.Kind != yamlv3.MappingNode {
-		return nil
-	}
-
-	// Find "testcases" key in root mapping
-	var testcasesNode *yamlv3.Node
-	for i := 0; i < len(root.Content)-1; i += 2 {
-		if root.Content[i].Value == "testcases" {
-			testcasesNode = root.Content[i+1]
-			break
-		}
-	}
+	testcasesNode := mappingValue(root, "testcases")
 	if testcasesNode == nil || testcasesNode.Kind != yamlv3.SequenceNode {
 		return nil
 	}
@@ -63,46 +47,81 @@ func extractLineNumbers(content []byte) []testCaseLineInfo {
 		info := testCaseLineInfo{
 			TestCaseLine: tcNode.Line,
 		}
-
-		// Find "steps" in testcase mapping
-		var stepsNode *yamlv3.Node
-		for i := 0; i < len(tcNode.Content)-1; i += 2 {
-			if tcNode.Content[i].Value == "steps" {
-				stepsNode = tcNode.Content[i+1]
-				break
-			}
-		}
-
-		if stepsNode != nil && stepsNode.Kind == yamlv3.SequenceNode {
-			info.StepLines = make([]int, len(stepsNode.Content))
-			info.AssertionLines = make([][]int, len(stepsNode.Content))
-
-			for stepIdx, stepNode := range stepsNode.Content {
-				info.StepLines[stepIdx] = stepNode.Line
-
-				if stepNode.Kind != yamlv3.MappingNode {
-					continue
-				}
-
-				// Find "assertions" in step mapping
-				for i := 0; i < len(stepNode.Content)-1; i += 2 {
-					if stepNode.Content[i].Value == "assertions" {
-						assertionsNode := stepNode.Content[i+1]
-						if assertionsNode.Kind == yamlv3.SequenceNode {
-							info.AssertionLines[stepIdx] = make([]int, len(assertionsNode.Content))
-							for aIdx, aNode := range assertionsNode.Content {
-								info.AssertionLines[stepIdx][aIdx] = aNode.Line
-							}
-						}
-						break
-					}
-				}
-			}
-		}
+		info.addStepLines(mappingValue(tcNode, "steps"))
 
 		result = append(result, info)
 	}
 	return result
+}
+
+// extractHookLineNumbers does the same for the "setup" and "teardown" testsuite hooks, which hold the steps directly.
+func extractHookLineNumbers(content []byte, hook string) testCaseLineInfo {
+	var info testCaseLineInfo
+	root := rootMappingNode(content)
+	if root == nil {
+		return info
+	}
+	for i := 0; i < len(root.Content)-1; i += 2 {
+		if root.Content[i].Value == hook {
+			info.TestCaseLine = root.Content[i].Line
+			info.addStepLines(root.Content[i+1])
+			break
+		}
+	}
+	return info
+}
+
+// rootMappingNode returns the root mapping of a YAML document, nil if there is none.
+func rootMappingNode(content []byte) *yamlv3.Node {
+	var doc yamlv3.Node
+	if err := yamlv3.Unmarshal(content, &doc); err != nil {
+		return nil
+	}
+
+	// doc is a DocumentNode containing the root MappingNode
+	if doc.Kind != yamlv3.DocumentNode || len(doc.Content) == 0 {
+		return nil
+	}
+	root := doc.Content[0]
+	if root.Kind != yamlv3.MappingNode {
+		return nil
+	}
+	return root
+}
+
+// mappingValue returns the value node of a key in a mapping node, nil if the key is missing.
+func mappingValue(mapping *yamlv3.Node, key string) *yamlv3.Node {
+	for i := 0; i < len(mapping.Content)-1; i += 2 {
+		if mapping.Content[i].Value == key {
+			return mapping.Content[i+1]
+		}
+	}
+	return nil
+}
+
+// addStepLines records the line of each step and of each assertion of a sequence of steps.
+func (info *testCaseLineInfo) addStepLines(stepsNode *yamlv3.Node) {
+	if stepsNode == nil || stepsNode.Kind != yamlv3.SequenceNode {
+		return
+	}
+	info.StepLines = make([]int, len(stepsNode.Content))
+	info.AssertionLines = make([][]int, len(stepsNode.Content))
+
+	for stepIdx, stepNode := range stepsNode.Content {
+		info.StepLines[stepIdx] = stepNode.Line
+
+		if stepNode.Kind != yamlv3.MappingNode {
+			continue
+		}
+
+		assertionsNode := mappingValue(stepNode, "assertions")
+		if assertionsNode != nil && assertionsNode.Kind == yamlv3.SequenceNode {
+			info.AssertionLines[stepIdx] = make([]int, len(assertionsNode.Content))
+			for aIdx, aNode := range assertionsNode.Content {
+				info.AssertionLines[stepIdx][aIdx] = aNode.Line
+			}
+		}
+	}
 }
 
 func getFilesPath(path []string) ([]string, error) {
@@ -210,7 +229,7 @@ func (v *Venom) readFiles(ctx context.Context, filesPath []string) (err error) {
 		ts := TestSuite{
 			Name:        testSuiteInput.Name,
 			Description: testSuiteInput.Description,
-			TestCases:   make([]TestCase, len(testSuiteInput.TestCases)),
+			TestCases:   make([]TestCase, 0, len(testSuiteInput.TestCases)+2),
 			Vars:        testSuiteInput.Vars,
 			Secrets:     testSuiteInput.Secrets,
 		}
@@ -218,15 +237,23 @@ func (v *Venom) readFiles(ctx context.Context, filesPath []string) (err error) {
 		// Extract source line numbers from original YAML (before interpolation)
 		lineInfos := extractLineNumbers(btes)
 
+		// The hooks are testcases, so that their results are reported like the others: setup first, teardown last
+		if len(testSuiteInput.Setup) > 0 {
+			ts.TestCases = append(ts.TestCases, newHookTestCase(hookSetup, testSuiteInput.Setup, extractHookLineNumbers(btes, hookSetup)))
+		}
 		for i := range testSuiteInput.TestCases {
-			ts.TestCases[i] = TestCase{
+			tc := TestCase{
 				TestCaseInput: testSuiteInput.TestCases[i],
 			}
 			if i < len(lineInfos) {
-				ts.TestCases[i].SourceLine = lineInfos[i].TestCaseLine
-				ts.TestCases[i].StepSourceLines = lineInfos[i].StepLines
-				ts.TestCases[i].AssertionSourceLines = lineInfos[i].AssertionLines
+				tc.SourceLine = lineInfos[i].TestCaseLine
+				tc.StepSourceLines = lineInfos[i].StepLines
+				tc.AssertionSourceLines = lineInfos[i].AssertionLines
 			}
+			ts.TestCases = append(ts.TestCases, tc)
+		}
+		if len(testSuiteInput.Teardown) > 0 {
+			ts.TestCases = append(ts.TestCases, newHookTestCase(hookTeardown, testSuiteInput.Teardown, extractHookLineNumbers(btes, hookTeardown)))
 		}
 		Info(ctx, "Has %d Secrets", len(ts.Secrets))
 

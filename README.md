@@ -28,6 +28,7 @@ Venom is a CLI (Command Line Interface) that aims to create, manage and run your
   - [Use a configuration file](#use-a-configuration-file)
 - [Concepts](#concepts)
   - [TestSuites](#testsuites)
+    - [Setup and teardown](#setup-and-teardown)
   - [Executors](#executors)
     - [User defined executors](#user-defined-executors)
   - [Variables](#variables-1)
@@ -351,6 +352,35 @@ testcases:
     - result.statuscode ShouldEqual 200
 
 ```
+
+### Setup and teardown
+
+A testsuite can declare `setup` and `teardown` test steps. They use the same syntax as the steps of a testcase.
+
+```yaml
+name: Testsuite with hooks
+setup:
+  - type: exec
+    script: ./create-resource.sh
+    vars:
+      resource:
+        from: result.systemout
+teardown:
+  - type: exec
+    script: ./delete-resource.sh "{{.setup.resource}}"
+testcases:
+  - name: use the resource
+    steps:
+      - type: exec
+        script: ./use-resource.sh "{{.setup.resource}}"
+```
+
+- The `setup` runs first, the `teardown` runs last. Each one is reported as a testcase named `setup` and `teardown`.
+- The variables assigned by the `setup` steps are available in the testcases and in the `teardown` as `{{.setup.<name>}}`.
+- The `teardown` always runs: after a failed step, after a failed `setup`, and with `--stop-on-failure`.
+- If the `setup` fails, the testcases are skipped.
+- If the `teardown` fails, the failure is reported in the `teardown` testcase. The result of the other testcases is not changed.
+- The `teardown` does not run if venom is killed by a signal.
 
 ### HTTP multipart form
 

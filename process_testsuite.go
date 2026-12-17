@@ -2,6 +2,7 @@ package venom
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,6 +13,22 @@ import (
 	"github.com/ovh/venom/interpolate"
 	"github.com/pkg/errors"
 )
+
+// The testsuite "setup" and "teardown" steps are run as testcases with these names.
+const (
+	hookSetup    = "setup"
+	hookTeardown = "teardown"
+)
+
+func newHookTestCase(hook string, steps []json.RawMessage, lines testCaseLineInfo) TestCase {
+	return TestCase{
+		TestCaseInput:        TestCaseInput{Name: hook, RawTestSteps: steps},
+		hook:                 hook,
+		SourceLine:           lines.TestCaseLine,
+		StepSourceLines:      lines.StepLines,
+		AssertionSourceLines: lines.AssertionLines,
+	}
+}
 
 func (v *Venom) runTestSuite(ctx context.Context, ts *TestSuite) error {
 	if v.Verbose == 3 {
@@ -69,7 +86,17 @@ func (v *Venom) runTestSuite(ctx context.Context, ts *TestSuite) error {
 		Info(ctx, "secret  %+v", v)
 	}
 	// ##### RUN Test Cases Here
-	v.runTestCases(ctx, ts)
+	v.Println(" • %s (%s)", ts.Name, ts.Filepath)
+	setup, cases, teardown := splitHooks(ts.TestCases)
+	v.runTestCases(ctx, ts, setup)
+	if isFailed(setup) {
+		v.Println(" \t%s", Gray("• testcases skipped: setup failed"))
+		skipPending(cases, "===== setup failed =====")
+	} else {
+		v.runTestCases(ctx, ts, cases)
+	}
+	// the teardown always runs, whatever happened before
+	v.runTestCases(ctx, ts, teardown)
 
 	var isFailed bool
 	var nSkip int
@@ -98,13 +125,44 @@ func (v *Venom) runTestSuite(ctx context.Context, ts *TestSuite) error {
 	return nil
 }
 
-func (v *Venom) runTestCases(ctx context.Context, ts *TestSuite) {
+// splitHooks returns the setup and teardown testcases (built by readFiles, first and last) and the testcases between them.
+func splitHooks(testcases []TestCase) (setup, cases, teardown []TestCase) {
+	cases = testcases
+	if len(cases) > 0 && cases[0].hook == hookSetup {
+		setup, cases = cases[:1], cases[1:]
+	}
+	if n := len(cases); n > 0 && cases[n-1].hook == hookTeardown {
+		cases, teardown = cases[:n-1], cases[n-1:]
+	}
+	return setup, cases, teardown
+}
+
+func isFailed(testcases []TestCase) bool {
+	for i := range testcases {
+		if testcases[i].Status == StatusFail {
+			return true
+		}
+	}
+	return false
+}
+
+// skipPending skips the testcases that did not run yet
+func skipPending(testcases []TestCase, reason string) {
+	for i := range testcases {
+		tc := &testcases[i]
+		if tc.Status == "" {
+			tc.Status = StatusSkip
+			tc.IsEvaluated = true
+			tc.Skipped = append(tc.Skipped, Skipped{Value: reason})
+		}
+	}
+}
+
+func (v *Venom) runTestCases(ctx context.Context, ts *TestSuite, testcases []TestCase) {
 	verboseReport := v.Verbose >= 1
 
-	v.Println(" • %s (%s)", ts.Name, ts.Filepath)
-
-	for i := range ts.TestCases {
-		tc := &ts.TestCases[i]
+	for i := range testcases {
+		tc := &testcases[i]
 		tc.IsEvaluated = true
 		v.Print(" \t• %s", tc.Name)
 		var hasFailure bool
@@ -189,14 +247,7 @@ func (v *Venom) runTestCases(ctx context.Context, ts *TestSuite) {
 			for _, testStepResult := range tc.TestStepResults {
 				if len(testStepResult.Errors) > 0 {
 					// break TestSuite
-					for i := range ts.TestCases {
-						tc := &ts.TestCases[i]
-						if tc.Status == "" {
-							tc.Status = StatusSkip
-							tc.IsEvaluated = true
-							tc.Skipped = append(tc.Skipped, Skipped{Value: "===== stop-on-failure: enabled ====="})
-						}
-					}
+					skipPending(testcases, "===== stop-on-failure: enabled =====")
 					return
 				}
 			}

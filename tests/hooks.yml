@@ -1,0 +1,32 @@
+name: Testsuite hooks
+vars:
+  marker: venom-hooks-example
+setup:
+  - name: create a resource and keep its id
+    type: exec
+    script: echo "{{.marker}}"
+    vars:
+      resource:
+        from: result.systemout
+    assertions:
+      - result.code ShouldEqual 0
+teardown:
+  - name: delete the resource, runs even if a testcase failed
+    type: exec
+    script: echo "deleting {{.setup.resource}}"
+    assertions:
+      - result.code ShouldEqual 0
+      - result.systemout ShouldEqual "deleting venom-hooks-example"
+testcases:
+  - name: use the resource created by the setup
+    steps:
+      - type: exec
+        script: echo "{{.setup.resource}}"
+        assertions:
+          - result.systemout ShouldEqual "venom-hooks-example"
+  - name: the setup variables are available in every testcase
+    steps:
+      - type: exec
+        script: echo "{{.setup.resource}}-again"
+        assertions:
+          - result.systemout ShouldEqual "venom-hooks-example-again"

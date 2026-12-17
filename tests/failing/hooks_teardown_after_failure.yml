@@ -1,0 +1,14 @@
+name: Testsuite hooks, the teardown runs after a failure
+teardown:
+  - name: the teardown still runs and is reported
+    type: exec
+    script: echo "teardown ran"
+    assertions:
+      - result.systemout ShouldEqual "teardown ran"
+testcases:
+  - name: this testcase fails on purpose
+    steps:
+      - type: exec
+        script: exit 1
+        assertions:
+          - result.code ShouldEqual 0

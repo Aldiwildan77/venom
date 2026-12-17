@@ -108,6 +108,9 @@ type TestSuiteInput struct {
 	TestCases   []TestCaseInput `json:"testcases" yaml:"testcases"`
 	Vars        H               `json:"vars" yaml:"vars"`
 	Secrets     []string        `json:"secrets" yaml:"secrets"`
+	// Setup and Teardown are test steps run once around the testcases of the suite
+	Setup    []json.RawMessage `json:"setup" yaml:"setup"`
+	Teardown []json.RawMessage `json:"teardown" yaml:"teardown"`
 }
 
 type TestSuite struct {
@@ -162,6 +165,7 @@ type TestCase struct {
 	// Computed
 	originalName string
 	number       int
+	hook         string    `json:"-" yaml:"-"` // hookSetup or hookTeardown for the testcases built from the testsuite hooks
 	Skipped      []Skipped `json:"skipped" yaml:"-"`
 	Status       Status    `json:"status" yaml:"-"`
 
