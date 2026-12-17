@@ -30,6 +30,8 @@ In your yaml file, you can use:
 
 ```
 
+A `traceparent` header with the trace id of the testsuite (`{{.venom.traceid}}`) is sent on every request, unless `headers` sets a `traceparent`.
+
 ```yaml
 
 name: HTTP testsuite

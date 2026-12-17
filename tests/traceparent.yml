@@ -1,0 +1,38 @@
+name: Trace id of the testsuite
+testcases:
+- name: the trace id of the testsuite is a variable
+  steps:
+  - type: exec
+    script: echo "{{.venom.traceid}}"
+    assertions:
+    - result.code ShouldEqual 0
+    - result.systemout ShouldMatchRegex ^[0-9a-f]{32}$
+
+- name: the http executor sends the traceparent of the testsuite
+  steps:
+  - type: http
+    method: GET
+    url: http://localhost:9280/headers
+    assertions:
+    - result.statuscode ShouldEqual 200
+    - result.bodyjson.headers.Traceparent ShouldStartWith "00-{{.venom.traceid}}-"
+    - result.bodyjson.headers.Traceparent ShouldEndWith "-01"
+
+- name: the traceparent is also sent by an http step of a user executor
+  steps:
+  - type: get_http
+    url: http://localhost:9280/headers
+    assertions:
+    - result.statuscode ShouldEqual 200
+    - result.body ShouldContainSubstring "00-{{.venom.traceid}}-"
+
+- name: a traceparent header set in the step is kept
+  steps:
+  - type: http
+    method: GET
+    url: http://localhost:9280/headers
+    headers:
+      traceparent: 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00
+    assertions:
+    - result.statuscode ShouldEqual 200
+    - result.bodyjson.headers.Traceparent ShouldEqual 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00

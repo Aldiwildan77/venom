@@ -119,6 +119,13 @@ func (Executor) Run(ctx context.Context, step venom.TestStep) (interface{}, erro
 		}
 	}
 
+	// propagate the trace of the testsuite, unless the step sets its own traceparent
+	if req.Header.Get("traceparent") == "" {
+		if traceParent := venom.TraceParentFromCtx(ctx); traceParent != "" {
+			req.Header.Set("traceparent", traceParent)
+		}
+	}
+
 	var opts []func(*http.Transport) error
 	opts = append(opts, WithProxyFromEnv())
 

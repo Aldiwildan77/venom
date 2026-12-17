@@ -283,6 +283,12 @@ func (v *Venom) readFiles(ctx context.Context, filesPath []string) (err error) {
 		ts.Vars.Add("venom.datetime", time.Now().Format(time.RFC3339))
 		ts.Vars.Add("venom.timestamp", fmt.Sprintf("%d", time.Now().Unix()))
 
+		ts.TraceID, err = traceIDFromVars(ts.Vars)
+		if err != nil {
+			return errors.Wrapf(err, "unable to get the trace id of the testsuite %q", filePath)
+		}
+		ts.Vars.Add(TraceIDVar, ts.TraceID)
+
 		v.Tests.TestSuites = append(v.Tests.TestSuites, ts)
 	}
 	return nil

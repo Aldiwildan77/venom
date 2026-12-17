@@ -86,20 +86,32 @@ type Tests struct {
 // TestSuite is a single JUnit test suite which may contain many
 // testcases.
 type TestSuiteXML struct {
-	XMLName   xml.Name      `xml:"testsuite" json:"-" yaml:"-"`
-	Disabled  int           `xml:"disabled,attr,omitempty" json:"disabled" yaml:""`
-	Errors    int           `xml:"errors,attr,omitempty" json:"errors" yaml:"-"`
-	Failures  int           `xml:"failures,attr,omitempty" json:"failures" yaml:"-"`
-	Hostname  string        `xml:"hostname,attr,omitempty" json:"hostname" yaml:"-"`
-	ID        string        `xml:"id,attr,omitempty" json:"id" yaml:"-"`
-	Name      string        `xml:"name,attr" json:"name" yaml:"name"`
-	Package   string        `xml:"package,attr,omitempty" json:"package" yaml:"-"`
-	Skipped   int           `xml:"skipped,attr,omitempty" json:"skipped" yaml:"skipped,omitempty"`
-	Total     int           `xml:"tests,attr" json:"total" yaml:"total,omitempty"`
-	TestCases []TestCaseXML `xml:"testcase" json:"testcases" yaml:"testcases"`
-	Version   string        `xml:"version,omitempty" json:"version" yaml:"version,omitempty"`
-	Time      string        `xml:"time,attr,omitempty" json:"time" yaml:"-"`
-	Timestamp string        `xml:"timestamp,attr,omitempty" json:"timestamp" yaml:"-"`
+	XMLName    xml.Name       `xml:"testsuite" json:"-" yaml:"-"`
+	Disabled   int            `xml:"disabled,attr,omitempty" json:"disabled" yaml:""`
+	Errors     int            `xml:"errors,attr,omitempty" json:"errors" yaml:"-"`
+	Failures   int            `xml:"failures,attr,omitempty" json:"failures" yaml:"-"`
+	Hostname   string         `xml:"hostname,attr,omitempty" json:"hostname" yaml:"-"`
+	ID         string         `xml:"id,attr,omitempty" json:"id" yaml:"-"`
+	Name       string         `xml:"name,attr" json:"name" yaml:"name"`
+	Package    string         `xml:"package,attr,omitempty" json:"package" yaml:"-"`
+	Skipped    int            `xml:"skipped,attr,omitempty" json:"skipped" yaml:"skipped,omitempty"`
+	Total      int            `xml:"tests,attr" json:"total" yaml:"total,omitempty"`
+	Properties *PropertiesXML `xml:"properties,omitempty" json:"properties,omitempty" yaml:"-"`
+	TestCases  []TestCaseXML  `xml:"testcase" json:"testcases" yaml:"testcases"`
+	Version    string         `xml:"version,omitempty" json:"version" yaml:"version,omitempty"`
+	Time       string         `xml:"time,attr,omitempty" json:"time" yaml:"-"`
+	Timestamp  string         `xml:"timestamp,attr,omitempty" json:"timestamp" yaml:"-"`
+}
+
+// PropertiesXML holds the name/value pairs of a testsuite in the JUnit XML report
+type PropertiesXML struct {
+	Property []PropertyXML `xml:"property" json:"property" yaml:"property"`
+}
+
+// PropertyXML is a name/value pair of a testsuite
+type PropertyXML struct {
+	Name  string `xml:"name,attr" json:"name" yaml:"name"`
+	Value string `xml:"value,attr" json:"value" yaml:"value"`
 }
 
 type TestSuiteInput struct {
@@ -127,6 +139,7 @@ type TestSuite struct {
 	ComputedVars H      `json:"computed_vars" yaml:"-"`
 	WorkDir      string `json:"workdir" yaml:"_"`
 	Status       Status `json:"status" yaml:"status"`
+	TraceID      string `json:"traceid,omitempty" yaml:"traceid,omitempty"`
 
 	Duration float64   `json:"duration" yaml:"-"`
 	Start    time.Time `json:"start" yaml:"-"`

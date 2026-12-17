@@ -184,6 +184,9 @@ func outputXMLFormat(tests Tests, verbose int) ([]byte, error) {
 			Package: ts.Filepath,
 			Time:    fmt.Sprintf("%f", ts.Duration),
 		}
+		if ts.TraceID != "" {
+			tsXML.Properties = &PropertiesXML{Property: []PropertyXML{{Name: "traceid", Value: ts.TraceID}}}
+		}
 
 		for _, tc := range ts.TestCases {
 			switch tc.Status {

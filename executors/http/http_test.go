@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/ovh/venom"
@@ -307,4 +308,66 @@ func TestMultipartForm_RepeatedFileField(t *testing.T) {
 
 	_, err = mr.NextPart()
 	require.ErrorIs(t, err, io.EOF)
+}
+
+func TestTraceparent(t *testing.T) {
+	const traceID = "4bf92f3577b34da6a3ce929d0e0e4736"
+	traceCtx := context.WithValue(context.Background(), venom.ContextKey("var.venom.traceid"), traceID)
+
+	var received []string
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		received = append(received, r.Header.Get("traceparent"))
+		w.WriteHeader(http.StatusOK)
+	})
+	mux.HandleFunc("GET /redirect", func(w http.ResponseWriter, r *http.Request) {
+		received = append(received, r.Header.Get("traceparent"))
+		http.Redirect(w, r, "/", http.StatusSeeOther)
+	})
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+
+	run := func(ctx context.Context, step venom.TestStep) Result {
+		step["method"] = http.MethodGet
+		step["url"] = srv.URL
+		res, err := (&Executor{}).Run(ctx, step)
+		require.NoError(t, err)
+		return res.(Result)
+	}
+
+	t.Run("sent on every request of the testsuite", func(t *testing.T) {
+		received = nil
+		first := run(traceCtx, venom.TestStep{"path": "/"})
+		run(traceCtx, venom.TestStep{"path": "/"})
+
+		require.Len(t, received, 2)
+		for _, traceparent := range received {
+			require.Regexp(t, "^00-"+traceID+"-[0-9a-f]{16}-01$", traceparent)
+		}
+		assert.NotEqual(t, received[0], received[1], "each request is a new span")
+		assert.Equal(t, received[0], first.Request.Header.Get("traceparent"), "the result shows the sent header")
+	})
+
+	t.Run("kept on redirect", func(t *testing.T) {
+		received = nil
+		run(traceCtx, venom.TestStep{"path": "/redirect"})
+
+		require.Len(t, received, 2)
+		assert.Equal(t, received[0], received[1])
+		assert.Contains(t, received[1], traceID)
+	})
+
+	t.Run("not sent without trace id", func(t *testing.T) {
+		received = nil
+		run(context.Background(), venom.TestStep{"path": "/"})
+
+		assert.Equal(t, []string{""}, received)
+	})
+
+	t.Run("the header of the step wins", func(t *testing.T) {
+		received = nil
+		run(traceCtx, venom.TestStep{"path": "/", "headers": map[string]interface{}{"traceparent": "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00"}})
+
+		assert.Equal(t, []string{"00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00"}, received)
+	})
 }
